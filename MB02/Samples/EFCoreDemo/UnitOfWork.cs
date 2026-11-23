@@ -1,30 +1,31 @@
 ﻿namespace EFCoreDemo
 {
-  using EFCoreDemo.Interfaces;
-  using EFCoreDemo.Repositories;
+    using EFCoreDemo.Interfaces;
+    using EFCoreDemo.Repositories;
 
-  public class UnitOfWork : IUnitOfWork
-  {
-    private readonly CourseContext _context;
-
-    public UnitOfWork(CourseContext context)
+    public class UnitOfWork : IUnitOfWork
     {
-      _context = context;
-      Courses = new CourseRepository(_context);
-      Authors = new AuthorRepository(_context);
-    }
+        private readonly CourseContext context;
 
-    public ICourseRepository Courses { get; private set; }
-    public IAuthorRepository Authors { get; private set; }
+        public UnitOfWork(CourseContext context)
+        {
+            this.context = context;
+            Courses = new CourseRepository(context);
+            Authors = new AuthorRepository(context);
+        }
 
-    public int Complete()
-    {
-      return _context.SaveChanges();
-    }
+        public ICourseRepository Courses { get; private set; }
 
-    public void Dispose()
-    {
-      _context.Dispose();
+        public IAuthorRepository Authors { get; private set; }
+
+        public int Complete()
+        {
+            return context.SaveChanges();
+        }
+
+        public void Dispose()
+        {
+            context.Dispose();
+        }
     }
-  }
 }

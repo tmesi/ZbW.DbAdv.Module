@@ -1,11 +1,12 @@
 ﻿namespace EFCoreDemo.Interfaces
 {
-  using System;
+    public interface IUnitOfWork : IDisposable
+    {
+        ICourseRepository Courses { get; }
 
-  public interface IUnitOfWork : IDisposable
-  {
-    ICourseRepository Courses { get; }
+        IAuthorRepository Authors { get; }
 
-    IAuthorRepository Authors { get; }
-  }
+        // Speichert alle Änderungen aller Repositories in einer Transaktion
+        int Complete();
+    }
 }

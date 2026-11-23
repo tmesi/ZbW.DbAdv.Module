@@ -1,101 +1,107 @@
-﻿using EFCoreDemo.Models;
-using Microsoft.EntityFrameworkCore;
-
-namespace EFCoreDemo
+﻿namespace EFCoreDemo
 {
+    using EFCoreDemo.Models;
+    using Microsoft.EntityFrameworkCore;
+    using Microsoft.EntityFrameworkCore.Diagnostics;
+
     public class CourseContext : DbContext
     {
-    public DbSet<Course> Courses { get; set; }
-    public DbSet<Author> Authors { get; set; }
-    public DbSet<Tag> Tags { get; set; }
-    public DbSet<CourseTag> CourseTags { get; set; }
-    public DbSet<Category> Categories { get; set; }
+        private const string ConnectionString = "Server=.;Database=EFCoreDemo;Trusted_Connection=True;TrustServerCertificate=True";
 
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    {
-      optionsBuilder.UseLazyLoadingProxies().UseSqlServer("Server=.;Database=EFCoreDemo;Trusted_Connection=True;TrustServerCertificate=True");
-      
-      //optionsBuilder.LogTo(Console.WriteLine);
-    }
+        private readonly bool useLazyLoading;
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-      modelBuilder.Entity<CourseTag>()
-          .HasKey(ct => new { ct.CourseId, ct.TagId });
+        // Parameterloser Konstruktor: wird von dotnet ef (Migrationen) verwendet, ohne Lazy Loading
+        public CourseContext()
+            : this(false)
+        {
+        }
 
-      modelBuilder.Entity<CourseTag>()
-          .HasOne(ct => ct.Course)
-          .WithMany(c => c.CourseTags)
-          .HasForeignKey(ct => ct.CourseId);
+        // useLazyLoading = true: Navigationen werden beim ersten Zugriff nachgeladen (Proxies)
+        public CourseContext(bool useLazyLoading)
+        {
+            this.useLazyLoading = useLazyLoading;
+        }
 
-      modelBuilder.Entity<CourseTag>()
-          .HasOne(ct => ct.Tag)
-          .WithMany(t => t.CourseTags)
-          .HasForeignKey(ct => ct.TagId);
+        // SQL-Logging für die Demo ein- und ausschalten (gilt für neu erzeugte Contexts)
+        public static bool LogSql { get; set; } = true;
 
-      modelBuilder.Entity<Course>().Property(c => c.Title).IsRequired();
+        // Anzahl der ausgeführten SQL-Befehle seit dem letzten ResetSqlCount()
+        public static int SqlCount { get; private set; }
 
-      #region Categories
-      modelBuilder.Entity<Category>().HasData(
-                new Category { Id = 1, Name = "Web Development" },
-                new Category { Id = 2, Name = "Programming Languages" },
-                new Category { Id = 3, Name = "Science" }
-            );
-      #endregion
+        public DbSet<Course> Courses { get; set; }
 
+        public DbSet<Author> Authors { get; set; }
 
-      #region Add Tags
-      var tags = new Dictionary<string, Tag>
+        public DbSet<Tag> Tags { get; set; }
+
+        public DbSet<CourseTag> CourseTags { get; set; }
+
+        public DbSet<Category> Categories { get; set; }
+
+        public static void ResetSqlCount()
+        {
+            SqlCount = 0;
+        }
+
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            if (useLazyLoading)
             {
-                {"c#", new Tag {Id = 1, Name = "c#"}},
-                {"angularjs", new Tag {Id = 2, Name = "angularjs"}},
-                {"javascript", new Tag {Id = 3, Name = "javascript"}},
-                {"nodejs", new Tag {Id = 4, Name = "nodejs"}},
-                {"oop", new Tag {Id = 5, Name = "oop"}},
-                {"linq", new Tag {Id = 6, Name = "linq"}},
-            };
+                optionsBuilder.UseLazyLoadingProxies();
+            }
 
-      foreach (var tag in tags.Values)
-        modelBuilder.Entity<Tag>().HasData(tag);
-      #endregion
+            optionsBuilder.UseSqlServer(ConnectionString);
 
-      #region Add Authors
-      var authors = new List<Author>
+            // Daten in Log und Fehlermeldungen zeigen (z. B. Schlüsselwerte) – nur für Demos, nie in Produktion
+            optionsBuilder.EnableSensitiveDataLogging();
+
+            if (LogSql)
             {
-                new()
-                {
-                    Id = 1,
-                    Name = "Bill Gates"
-                },
-                new()
-                {
-                    Id = 2,
-                    Name = "Anthony Alicea"
-                },
-                new()
-                {
-                    Id = 3,
-                    Name = "Eric Wise"
-                },
-                new()
-                {
-                    Id = 4,
-                    Name = "Tom Owsiak"
-                },
-                new()
-                {
-                    Id = 5,
-                    Name = "John Smith"
-                }
-            };
+                // Nur erfolgreich ausgeführte SQL-Befehle an WriteSql weitergeben
+                optionsBuilder.LogTo(
+                    (eventId, logLevel) => eventId.Id == RelationalEventId.CommandExecuted.Id,
+                    WriteSql);
+            }
+        }
 
-      foreach (var author in authors)
-        modelBuilder.Entity<Author>().HasData(author);
-      #endregion
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            // n:m Course – Tag über die Verbindungstabelle CourseTags
+            modelBuilder.Entity<CourseTag>()
+                .HasKey(ct => new { ct.CourseId, ct.TagId });
 
-      #region Add Courses
-      var courses = new List<object>
-            {
+            modelBuilder.Entity<CourseTag>()
+                .HasOne(ct => ct.Course)
+                .WithMany(c => c.CourseTags)
+                .HasForeignKey(ct => ct.CourseId);
+
+            modelBuilder.Entity<CourseTag>()
+                .HasOne(ct => ct.Tag)
+                .WithMany(t => t.CourseTags)
+                .HasForeignKey(ct => ct.TagId);
+
+            // Seed-Daten: anonyme Objekte, weil AuthorId und CategoryId Shadow Properties sind
+            modelBuilder.Entity<Category>().HasData(
+                new { Id = 1, Name = "Web Development" },
+                new { Id = 2, Name = "Programming Languages" },
+                new { Id = 3, Name = "Science" });
+
+            modelBuilder.Entity<Tag>().HasData(
+                new { Id = 1, Name = "c#" },
+                new { Id = 2, Name = "angularjs" },
+                new { Id = 3, Name = "javascript" },
+                new { Id = 4, Name = "nodejs" },
+                new { Id = 5, Name = "oop" },
+                new { Id = 6, Name = "linq" });
+
+            modelBuilder.Entity<Author>().HasData(
+                new { Id = 1, Name = "Bill Gates" },
+                new { Id = 2, Name = "Anthony Alicea" },
+                new { Id = 3, Name = "Eric Wise" },
+                new { Id = 4, Name = "Tom Owsiak" },
+                new { Id = 5, Name = "John Smith" });
+
+            modelBuilder.Entity<Course>().HasData(
                 new
                 {
                     Id = 1,
@@ -185,72 +191,33 @@ namespace EFCoreDemo
                     Description = "Description Learn Javascript",
                     Level = CourseLevel.Intermediate,
                     CategoryId = 1
-                }
-            };
+                });
 
-      foreach (var course in courses)
-        modelBuilder.Entity<Course>().HasData(course);
-      #endregion
+            // Tags: 1 c#, 2 angularjs, 3 javascript, 4 nodejs, 5 oop, 6 linq
+            modelBuilder.Entity<CourseTag>().HasData(
+                new { CourseId = 1, TagId = 1 },
+                new { CourseId = 7, TagId = 1 },
+                new { CourseId = 8, TagId = 1 },
+                new { CourseId = 3, TagId = 1 },
+                new { CourseId = 2, TagId = 1 },
+                new { CourseId = 2, TagId = 5 },
+                new { CourseId = 4, TagId = 3 },
+                new { CourseId = 9, TagId = 3 },
+                new { CourseId = 5, TagId = 2 },
+                new { CourseId = 6, TagId = 4 });
+        }
 
-      #region Add CourseTags
-      var courseTags = new List<CourseTag>
+        // Zählt den Befehl und gibt ihn aus (Format siehe DemoRunner.WriteSql)
+        private static void WriteSql(EventData eventData)
+        {
+            var commandData = eventData as CommandExecutedEventData;
+            if (commandData == null)
             {
-                             new()
-                {
-                    CourseId = 1,
-                    TagId = tags["c#"].Id
-                },
-                               new()
-                {
-                    CourseId = 7,
-                    TagId = tags["c#"].Id
-                },
-                               new()
-                {
-                    CourseId = 8,
-                    TagId = tags["c#"].Id
-                },
- new()
-                {
-                    CourseId = 3,
-                    TagId = tags["c#"].Id
-                },
-                new()
-                {
-                    CourseId = 2,
-                    TagId = tags["c#"].Id
-                },
-                      new()
-                {
-                    CourseId = 2,
-                    TagId = tags["oop"].Id
-                },
-                      new()
-                {
-                    CourseId = 4,
-                    TagId = tags["javascript"].Id
-                },
-                                  new()
-                {
-                    CourseId = 9,
-                    TagId = tags["javascript"].Id
-                },
-          new()
-                {
-                    CourseId = 5,
-                    TagId = tags["angularjs"].Id
-                },
-                      new()
-                {
-                    CourseId = 6,
-                    TagId = tags["nodejs"].Id
-                },
+                return;
+            }
 
-            };
-
-      foreach (var courseTag in courseTags)
-        modelBuilder.Entity<CourseTag>().HasData(courseTag);
-      #endregion
+            SqlCount++;
+            DemoRunner.WriteSql(SqlCount, commandData.Command, commandData.Duration);
+        }
     }
-  }
 }

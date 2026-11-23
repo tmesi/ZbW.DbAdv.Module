@@ -1,68 +1,62 @@
 ﻿namespace EFCoreDemo.Repositories
 {
-  using EFCoreDemo.Interfaces;
-  using Microsoft.EntityFrameworkCore;
-  using System.Linq;
-  using System.Linq.Expressions;
+    using EFCoreDemo.Interfaces;
+    using Microsoft.EntityFrameworkCore;
+    using System.Linq.Expressions;
 
-  public class Repository<TEntity> : IRepository<TEntity> where TEntity : class
-  {
-    protected readonly DbContext Context;
-
-    public Repository(DbContext context)
+    public class Repository<TEntity> : IRepository<TEntity> where TEntity : class
     {
-      Context = context;
-    }
+        protected readonly DbContext Context;
 
-    public TEntity? Get(int id)
-    {
-      // Here we are working with a DbContext, not PlutoContext. So we don't have DbSets 
-      // such as Courses or Authors, and we need to use the generic Set() method to access them.
-      return Context.Set<TEntity>().Find(id);
-    }
+        private readonly DbSet<TEntity> entities;
 
-    public IEnumerable<TEntity> GetAll()
-    {
-      // Note that here I've repeated Context.Set<TEntity>() in every method and this is causing
-      // too much noise. I could get a reference to the DbSet returned from this method in the 
-      // constructor and store it in a private field like _entities. This way, the implementation
-      // of our methods would be cleaner:
-      // 
-      // _entities.ToList();
-      // _entities.Where();
-      // _entities.SingleOrDefault();
-      return [.. Context.Set<TEntity>()];
-    }
+        public Repository(DbContext context)
+        {
+            Context = context;
 
-    public IEnumerable<TEntity> Find(Expression<Func<TEntity, bool>> predicate)
-    {
-      return Context.Set<TEntity>().Where(predicate);
-    }
+            // Das generische Repository kennt nur DbContext, nicht CourseContext.
+            // Es gibt also keine Properties wie Courses oder Authors – Set<TEntity>() liefert das passende DbSet.
+            entities = context.Set<TEntity>();
+        }
 
-    public TEntity SingleOrDefault(Expression<Func<TEntity, bool>> predicate)
-    {
-      return Context.Set<TEntity>().SingleOrDefault(predicate)!;
-    }
+        public TEntity? Get(int id)
+        {
+            return entities.Find(id);
+        }
 
-    public void Add(TEntity entity)
-    {
-      Context.Set<TEntity>().Add(entity);
-    }
+        public IEnumerable<TEntity> GetAll()
+        {
+            return entities.ToList();
+        }
 
-    public void AddRange(IEnumerable<TEntity> entities)
-    {
-      Context.Set<TEntity>().AddRange(entities);
-    }
+        public IEnumerable<TEntity> Find(Expression<Func<TEntity, bool>> predicate)
+        {
+            return entities.Where(predicate).ToList();
+        }
 
-    public void Remove(TEntity entity)
-    {
-      Context.Set<TEntity>().Remove(entity);
-    }
+        public TEntity? SingleOrDefault(Expression<Func<TEntity, bool>> predicate)
+        {
+            return entities.SingleOrDefault(predicate);
+        }
 
-    public void RemoveRange(IEnumerable<TEntity> entities)
-    {
-      Context.Set<TEntity>().RemoveRange(entities);
-    }
+        public void Add(TEntity entity)
+        {
+            entities.Add(entity);
+        }
 
-  }
+        public void AddRange(IEnumerable<TEntity> entitiesToAdd)
+        {
+            entities.AddRange(entitiesToAdd);
+        }
+
+        public void Remove(TEntity entity)
+        {
+            entities.Remove(entity);
+        }
+
+        public void RemoveRange(IEnumerable<TEntity> entitiesToRemove)
+        {
+            entities.RemoveRange(entitiesToRemove);
+        }
+    }
 }
